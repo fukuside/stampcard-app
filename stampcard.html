@@ -157,6 +157,10 @@
       transform: scale(0.95);
       transition: transform 0.3s ease;
     }
+    #stamp-modal .modal-content {
+      max-height: calc(100dvh - 24px);
+      overflow-y: auto;
+    }
     .modal-backdrop.is-visible .modal-content { transform: scale(1); }
 
     #celebration-screen {
@@ -416,6 +420,28 @@
             </path>
           </svg>
         </div>
+
+        <!-- キャラクタースタンプ -->
+        <button type="button" data-character-stamp="stamps/marunin-smile.png" aria-label="まるにん（にっこり）"
+          class="p-2 rounded-full aspect-square flex justify-center items-center transition bg-rose-50 hover:bg-rose-100">
+          <img src="stamps/marunin-smile.png" alt="" class="w-full h-full object-contain" draggable="false" />
+        </button>
+        <button type="button" data-character-stamp="stamps/marunin-ninja.png" aria-label="まるにん（忍者）"
+          class="p-2 rounded-full aspect-square flex justify-center items-center transition bg-indigo-50 hover:bg-indigo-100">
+          <img src="stamps/marunin-ninja.png" alt="" class="w-full h-full object-contain" draggable="false" />
+        </button>
+        <button type="button" data-character-stamp="stamps/tsuna-kangaroo.png" aria-label="つなカンガルー"
+          class="p-2 rounded-full aspect-square flex justify-center items-center transition bg-amber-50 hover:bg-amber-100">
+          <img src="stamps/tsuna-kangaroo.png" alt="" class="w-full h-full object-contain" draggable="false" />
+        </button>
+        <button type="button" data-character-stamp="stamps/water-drop.webp" aria-label="青いしずく"
+          class="p-2 rounded-full aspect-square flex justify-center items-center transition bg-sky-50 hover:bg-sky-100">
+          <img src="stamps/water-drop.webp" alt="" class="w-full h-full object-contain rounded-full" draggable="false" />
+        </button>
+        <button type="button" data-character-stamp="stamps/apple-bear.webp" aria-label="りんごのくま"
+          class="p-2 rounded-full aspect-square flex justify-center items-center transition bg-orange-50 hover:bg-orange-100">
+          <img src="stamps/apple-bear.webp" alt="" class="w-full h-full object-contain rounded-full" draggable="false" />
+        </button>
 
         <!-- ストックされたピクチャースタンプ -->
         <div id="stocked-stamp-0"
@@ -1599,6 +1625,10 @@ renderBackgroundSelector();
         document.getElementById('default-stamp-1').addEventListener('click', () => applyStamp(createStampSVG('star')));
         document.getElementById('default-stamp-2').addEventListener('click', () => applyStamp(createStampSVG('heart')));
         document.getElementById('default-stamp-3').addEventListener('click', () => applyStamp(createStampSVG('thumb')));
+
+        stampModal.querySelectorAll('[data-character-stamp]').forEach(button => {
+          button.addEventListener('click', () => applyStamp(button.dataset.characterStamp));
+        });
 
         document.getElementById('image-upload').addEventListener('change', (e) => {
           const file = e.target.files[0];
