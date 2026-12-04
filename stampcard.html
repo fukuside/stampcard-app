@@ -1623,7 +1623,8 @@ renderBackgroundSelector();
           const y = bounds.top - cardBounds.top;
           const size = Math.min(bounds.width, bounds.height) * 0.9 / 20;
           context.save();
-          context.scale(scale, scale);
+          // html2canvas leaves its capture transform on the canvas context.
+          context.setTransform(scale, 0, 0, scale, 0, 0);
           if (date) {
             // Keep the date label already drawn by html2canvas above the stamp.
             context.beginPath();
