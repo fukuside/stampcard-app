@@ -1481,6 +1481,8 @@ renderBackgroundSelector();
 
         if (action === 'save') {
           const captureArea = document.getElementById('capture-area');
+          const previousOverflow = document.body.style.overflow;
+          actionBtn.disabled = true;
           try {
             document.body.style.overflow = 'hidden';
             window.scrollTo(0, 0);
@@ -1489,43 +1491,33 @@ renderBackgroundSelector();
             captureArea.classList.add('capture-mode');
             captureArea.querySelectorAll('.capture-only').forEach(el => el.classList.remove('hidden'));
 
+            const scale = 2;
+            const stamps = collectExportStamps(captureArea);
             const canvas = await html2canvas(captureArea, {
-              scale: 2,
+              scale,
               useCORS: true,
-              backgroundColor: state.cardBackground
+              backgroundColor: state.cardBackground,
+              onclone: (_, clonedCard) => {
+                for (const stamp of stamps) {
+                  clonedCard.querySelector(`.stamp-slot[data-index="${stamp.index}"] img.stamp-image`).style.visibility = 'hidden';
+                }
+              }
             });
 
-            // ★必ず元に戻す
-            captureArea.classList.remove('capture-mode');
-            captureArea.querySelectorAll('.capture-only').forEach(el => el.classList.add('hidden'));
-
+            drawExportStamps(canvas, stamps, scale);
             const imageURL = canvas.toDataURL("image/png");
-            const downloadLink = document.createElement('a');
+            const imageBlob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            if (!imageBlob) throw new Error('PNG encoding failed');
             const fileName = `${state.name}_がんばりカード_${new Date().toISOString().split('T')[0]}.png`;
-            downloadLink.href = imageURL;
-            downloadLink.download = fileName;
-            document.body.appendChild(downloadLink);
-            downloadLink.click();
-            document.body.removeChild(downloadLink);
-
-            document.body.style.overflow = 'auto';
-
-            actionBtn.textContent = '次のカードに進む';
-            actionBtn.dataset.action = 'next';
-            actionBtn.classList.remove('bg-green-500', 'hover:bg-green-600');
-            actionBtn.classList.add('bg-blue-500', 'hover:bg-blue-600');
-
+            showPhotoSaveDialog(imageURL, imageBlob, fileName, actionBtn);
           } catch (err) {
             console.error('画像キャプチャに失敗しました:', err);
-
-            // ★失敗時も元に戻す（ここ重要）
-            const captureArea2 = document.getElementById('capture-area');
-            if (captureArea2) {
-              captureArea2.classList.remove('capture-mode');
-              captureArea2.querySelectorAll('.capture-only').forEach(el => el.classList.add('hidden'));
-            }
-
-            document.body.style.overflow = 'auto';
+            showPhotoSaveStatus('画像を作成できませんでした。もう一度お試しください。');
+          } finally {
+            captureArea.classList.remove('capture-mode');
+            captureArea.querySelectorAll('.capture-only').forEach(el => el.classList.add('hidden'));
+            document.body.style.overflow = previousOverflow;
+            actionBtn.disabled = false;
           }
 
         } else if (action === 'next') {
@@ -1540,6 +1532,117 @@ renderBackgroundSelector();
 
           saveAppData();
           renderSetup();
+        }
+      }
+
+      function showPhotoSaveStatus(message) {
+        const status = document.createElement('div');
+        status.setAttribute('role', 'status');
+        status.className = 'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[10000] rounded-xl bg-gray-900 px-6 py-4 text-center text-white shadow-lg pointer-events-none';
+        document.body.appendChild(status);
+        status.textContent = message;
+        setTimeout(() => status.remove(), 2400);
+      }
+
+      function showPhotoSaveDialog(imageURL, imageBlob, fileName, actionBtn) {
+        const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const dialog = document.createElement('dialog');
+        dialog.className = 'm-auto w-11/12 max-w-md rounded-2xl bg-white p-4 text-center shadow-xl backdrop:bg-black/50';
+        dialog.setAttribute('aria-label', 'カード画像を保存');
+        dialog.innerHTML = `
+          <p class="mb-3 text-sm"></p>
+          <img class="mx-auto mb-3 max-h-[52vh] max-w-full object-contain" alt="保存するカード画像">
+          <div class="flex flex-wrap justify-center gap-2">
+            <button type="button" class="rounded-lg bg-blue-600 px-3 py-2 text-white" hidden>共有メニューを開く</button>
+            <a class="rounded-lg bg-blue-600 px-3 py-2 text-white">ダウンロード</a>
+            <button type="button" class="rounded-lg bg-green-700 px-3 py-2 text-white">保存を確認した</button>
+            <button type="button" class="rounded-lg bg-gray-100 px-3 py-2">閉じる</button>
+          </div>`;
+        const instructions = dialog.querySelector('p');
+        const preview = dialog.querySelector('img');
+        preview.src = imageURL;
+        preview.style.webkitTouchCallout = 'default';
+        const downloadLink = dialog.querySelector('a');
+        const downloadURL = URL.createObjectURL(imageBlob);
+        downloadLink.href = downloadURL;
+        downloadLink.download = fileName;
+        const [shareButton, confirmButton, closeButton] = dialog.querySelectorAll('button');
+        const shareData = { files: [new File([imageBlob], fileName, { type: 'image/png' })] };
+        const canShare = Boolean(navigator.share && navigator.canShare?.(shareData));
+        shareButton.hidden = !canShare;
+        instructions.textContent = isAppleMobile
+          ? (canShare ? '「共有メニューを開く」から「画像を保存」を選べます。画像の長押しからも保存できます。'
+            : '画像を長押しして保存してください。「ダウンロード」からファイルに保存することもできます。')
+          : '画像を確認して「ダウンロード」を押してください。';
+        shareButton.addEventListener('click', async () => {
+          shareButton.disabled = true;
+          try {
+            await navigator.share(shareData);
+          } catch (error) {
+            if (error.name !== 'AbortError') {
+              instructions.textContent = '共有メニューを開けませんでした。画像の長押し、またはダウンロードで保存してください。';
+            }
+          } finally {
+            shareButton.disabled = false;
+          }
+        });
+        confirmButton.addEventListener('click', () => {
+          dialog.close();
+          actionBtn.textContent = '次のカードに進む';
+          actionBtn.dataset.action = 'next';
+          actionBtn.classList.remove('bg-green-500', 'hover:bg-green-600');
+          actionBtn.classList.add('bg-blue-500', 'hover:bg-blue-600');
+          showPhotoSaveStatus('保存されました');
+        });
+        closeButton.addEventListener('click', () => dialog.close());
+        dialog.addEventListener('close', () => {
+          dialog.remove();
+          setTimeout(() => URL.revokeObjectURL(downloadURL), 30_000);
+        }, { once: true });
+        document.body.appendChild(dialog);
+        dialog.showModal();
+      }
+
+      function collectExportStamps(card) {
+        const designs = new Map(['star', 'heart', 'thumb'].map(type => {
+          const source = createStampSVG(type);
+          const svg = new DOMParser().parseFromString(
+            decodeURIComponent(source.slice(source.indexOf(',') + 1)), 'image/svg+xml'
+          );
+          return [source, svg.querySelector('path')];
+        }));
+
+        const cardBounds = card.getBoundingClientRect();
+        return Array.from(card.querySelectorAll('img.stamp-image')).flatMap(stamp => {
+          const design = designs.get(stamp.getAttribute('src'));
+          if (!design) return [];
+          const slot = stamp.closest('.stamp-slot');
+          return [{ index: slot.dataset.index, bounds: stamp.getBoundingClientRect(),
+            date: slot.querySelector('.stamp-date')?.getBoundingClientRect(), cardBounds, design }];
+        });
+      }
+
+      function drawExportStamps(canvas, stamps, scale) {
+        const context = canvas.getContext('2d');
+        for (const { bounds, date, cardBounds, design } of stamps) {
+          const x = bounds.left - cardBounds.left;
+          const y = bounds.top - cardBounds.top;
+          const size = Math.min(bounds.width, bounds.height) / 20;
+          context.save();
+          context.scale(scale, scale);
+          if (date) {
+            // Keep the date label already drawn by html2canvas above the stamp.
+            context.beginPath();
+            context.rect(0, 0, canvas.width / scale, canvas.height / scale);
+            context.rect(date.left - cardBounds.left, date.top - cardBounds.top, date.width, date.height);
+            context.clip('evenodd');
+          }
+          context.translate(x + (bounds.width - 20 * size) / 2, y + (bounds.height - 20 * size) / 2);
+          context.scale(size, size);
+          context.fillStyle = design.getAttribute('fill');
+          context.fill(new Path2D(design.getAttribute('d')), design.getAttribute('fill-rule') || 'nonzero');
+          context.restore();
         }
       }
 
