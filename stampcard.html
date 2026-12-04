@@ -224,17 +224,10 @@
 
     /* ========= ここから：メモ＆コメントを「シール風」に（通常表示もキャプチャも） ========= */
 
-    /* 画像保存用：文章を枠内で折り返し＆省略（3行） */
-    .clamp-3 {
-      display: -webkit-box;
-      -webkit-line-clamp: 3;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-      word-break: break-word;
-    }
-
     /* キャプチャ時だけ textarea を隠す */
     .capture-mode textarea { display: none !important; }
+    .capture-mode .stamp-slot { transform: none; transition: none; }
+    .card-number { display: inline-block; white-space: nowrap; }
 
     /* シール（付箋）っぽい箱：影＋縁＋角丸＋テープ風 */
     .sticker {
@@ -310,7 +303,10 @@
       color: #374151;
       font-size: 0.875rem;
       line-height: 1.5;
-      white-space: normal;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      padding: 2px 0 4px;
     }
     /* ========= ここまで ========= */
   </style>
@@ -956,10 +952,6 @@
 
         const cardNo = state.cardNumber || 1;
 
-        // 改行反映（キャプチャ用表示）
-        const memoHtml = (state.memo || '').replace(/\n/g, '<br>');
-        const commentHtml = (state.comment || '').replace(/\n/g, '<br>');
-
         app.innerHTML = `
   <div id="capture-area"
      class="rounded-2xl p-4"
@@ -978,7 +970,7 @@
      ">
             <div class="text-center pt-4 mb-4">
               <h1 class="text-2xl font-bold text-yellow-800">
-                ${state.name} がんばりカード　${cardNo}枚目 <span aria-hidden="true">🌟</span>
+                ${state.name} がんばりカード <span class="card-number">${cardNo}枚目 <span aria-hidden="true">🌟</span></span>
               </h1>
               ${state.goal ? `<p class="text-lg font-semibold text-gray-600 mt-2">「${state.goal}」</p>` : ''}
             </div>
@@ -999,9 +991,8 @@
                   placeholder="その日のようすや、がんばったポイントをメモできます。"
                 >${state.memo || ''}</textarea>
 
-                <!-- キャプチャ時：表示（3行まで） -->
                 <div class="capture-only hidden">
-                  <div class="capture-text clamp-3">${memoHtml || '（未記入）'}</div>
+                  <div class="capture-text"></div>
                 </div>
               </div>
 
@@ -1016,9 +1007,8 @@
                   placeholder="たとえば「○○してくれて助かったよ」「チャレンジしたことがすごいね」など、ほめメッセージを書くと効果アップ！"
                 >${state.comment || ''}</textarea>
 
-                <!-- キャプチャ時：表示（3行まで） -->
                 <div class="capture-only hidden">
-                  <div class="capture-text clamp-3">${commentHtml || '（未記入）'}</div>
+                  <div class="capture-text"></div>
                 </div>
               </div>
 
@@ -1490,17 +1480,19 @@ renderBackgroundSelector();
             // ★キャプチャ用UIに切り替え（textarea非表示＆表示用テキストを出す）
             captureArea.classList.add('capture-mode');
             captureArea.querySelectorAll('.capture-only').forEach(el => el.classList.remove('hidden'));
+            captureArea.querySelectorAll('.sticker').forEach(sticker => {
+              sticker.querySelector('.capture-text').textContent =
+                sticker.querySelector('textarea').value || '（未記入）';
+            });
 
             const scale = 2;
-            const stamps = collectExportStamps(captureArea);
+            let stamps = [];
             const canvas = await html2canvas(captureArea, {
               scale,
               useCORS: true,
               backgroundColor: state.cardBackground,
               onclone: (_, clonedCard) => {
-                for (const stamp of stamps) {
-                  clonedCard.querySelector(`.stamp-slot[data-index="${stamp.index}"] img.stamp-image`).style.visibility = 'hidden';
-                }
+                stamps = collectExportStamps(clonedCard);
               }
             });
 
@@ -1618,7 +1610,8 @@ renderBackgroundSelector();
           const design = designs.get(stamp.getAttribute('src'));
           if (!design) return [];
           const slot = stamp.closest('.stamp-slot');
-          return [{ index: slot.dataset.index, bounds: stamp.getBoundingClientRect(),
+          stamp.style.visibility = 'hidden';
+          return [{ bounds: slot.getBoundingClientRect(),
             date: slot.querySelector('.stamp-date')?.getBoundingClientRect(), cardBounds, design }];
         });
       }
@@ -1628,7 +1621,7 @@ renderBackgroundSelector();
         for (const { bounds, date, cardBounds, design } of stamps) {
           const x = bounds.left - cardBounds.left;
           const y = bounds.top - cardBounds.top;
-          const size = Math.min(bounds.width, bounds.height) / 20;
+          const size = Math.min(bounds.width, bounds.height) * 0.9 / 20;
           context.save();
           context.scale(scale, scale);
           if (date) {
