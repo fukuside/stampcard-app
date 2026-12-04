@@ -118,6 +118,8 @@
       z-index: 20;
     }
 
+    .stock-replace-btn { left: 2px; right: auto; }
+
     .exchanged-slot-content {
       position: absolute;
       top: 0; left: 0;
@@ -439,28 +441,34 @@
           <img src="stamps/apple-bear.webp" alt="" class="w-full h-full object-contain rounded-full" draggable="false" />
         </button>
 
+        <button type="button" data-character-stamp="stamps/star-cat.webp" aria-label="星のねこ"
+          class="p-2 rounded-full aspect-square flex justify-center items-center transition bg-indigo-50 hover:bg-indigo-100">
+          <img src="stamps/star-cat.webp" alt="" class="w-full h-full object-contain rounded-full" draggable="false" />
+        </button>
+
         <!-- ストックされたピクチャースタンプ -->
         <div id="stocked-stamp-0"
           class="relative p-2 bg-gray-100 rounded-full aspect-square flex justify-center items-center cursor-pointer hover:bg-gray-200 transition">
-          <button class="stock-delete-btn hidden" type="button">×</button>
-          <span class="text-gray-400 text-lg"></span>
+          <button class="stock-delete-btn stock-remove-btn hidden" type="button" aria-label="写真を削除する">×</button>
+          <button class="stock-delete-btn stock-replace-btn hidden" type="button" aria-label="写真1を入れ替える" title="写真を入れ替える">↻</button>
         </div>
         <div id="stocked-stamp-1"
           class="relative p-2 bg-gray-100 rounded-full aspect-square flex justify-center items-center cursor-pointer hover:bg-gray-200 transition">
-          <button class="stock-delete-btn hidden" type="button">×</button>
-          <span class="text-gray-400 text-lg"></span>
+          <button class="stock-delete-btn stock-remove-btn hidden" type="button" aria-label="写真を削除する">×</button>
+          <button class="stock-delete-btn stock-replace-btn hidden" type="button" aria-label="写真2を入れ替える" title="写真を入れ替える">↻</button>
         </div>
         <div id="stocked-stamp-2"
           class="relative p-2 bg-gray-100 rounded-full aspect-square flex justify-center items-center cursor-pointer hover:bg-gray-200 transition">
-          <button class="stock-delete-btn hidden" type="button">×</button>
-          <span class="text-gray-400 text-lg"></span>
+          <button class="stock-delete-btn stock-remove-btn hidden" type="button" aria-label="写真を削除する">×</button>
+          <button class="stock-delete-btn stock-replace-btn hidden" type="button" aria-label="写真3を入れ替える" title="写真を入れ替える">↻</button>
         </div>
       </div>
-      <label for="image-upload"
-        class="w-full text-center block bg-orange-400 text-white font-bold py-3 px-4 rounded-lg cursor-pointer hover:bg-orange-500 transition">
+      <button type="button" id="select-stamp-photo"
+        class="w-full text-center block bg-orange-400 text-white font-bold py-3 px-4 rounded-lg hover:bg-orange-500 transition">
         しゃしんからえらぶ
-      </label>
-      <input type="file" id="image-upload" class="hidden" accept="image/*" />
+      </button>
+      <input type="file" id="image-upload" class="sr-only" tabindex="-1" aria-label="スタンプ用の写真" accept="image/*" />
+      <p id="stamp-photo-status" role="status" class="mt-2 text-center text-sm text-gray-700" hidden></p>
       <button id="cancel-stamp" class="w-full text-center mt-3 text-gray-600 py-2">キャンセル</button>
     </div>
   </div>
@@ -1093,52 +1101,65 @@
         addCardListeners();
       }
 
+      let photoSelection = null;
+
+      function setStampPhotoStatus(message) {
+        const status = document.getElementById('stamp-photo-status');
+        status.textContent = message;
+        status.hidden = !message;
+      }
+
+      function chooseStampPhoto(index) {
+        const state = getCurrentState();
+        if (!state || state.stampingIndex === null) return;
+        setStampPhotoStatus('');
+        photoSelection = { state, index, stampingIndex: state.stampingIndex };
+        const input = document.getElementById('image-upload');
+        input.value = '';
+        input.click();
+      }
+
       function updateStockedStampsInModal() {
         const state = getCurrentState();
         if (!state) return;
+        setStampPhotoStatus('');
 
         for (let i = 0; i < 3; i++) {
-          const stockedStampDiv = document.getElementById(`stocked-stamp-${i}`);
-          const deleteBtn = stockedStampDiv.querySelector('.stock-delete-btn');
+          const slot = document.getElementById('stocked-stamp-' + i);
+          const remove = slot.querySelector('.stock-remove-btn');
+          const replace = slot.querySelector('.stock-replace-btn');
+          slot.querySelector('.stock-stamp-action')?.remove();
 
-          stockedStampDiv.querySelectorAll('img, span').forEach(el => el.remove());
-
-          if (state.stockedStamps[i]) {
-            const imgEl = document.createElement('img');
-            imgEl.src = state.stockedStamps[i];
-            imgEl.alt = 'ストックスタンプ';
-            imgEl.className = 'stamp-image';
-
-            stockedStampDiv.appendChild(imgEl);
-            stockedStampDiv.classList.remove('bg-gray-100');
-            stockedStampDiv.classList.add('border-2', 'border-gray-300');
-
-            stockedStampDiv.onclick = (e) => {
-              if (e.target.classList.contains('stock-delete-btn')) return;
-              applyStamp(state.stockedStamps[i]);
-            };
-
-            deleteBtn.classList.remove('hidden');
-            deleteBtn.onclick = (e) => {
-              e.stopPropagation();
-              state.stockedStamps.splice(i, 1);
-              saveAppData();
-              updateStockedStampsInModal();
-            };
-
+          const source = state.stockedStamps[i];
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'stock-stamp-action absolute inset-0 rounded-full';
+          button.setAttribute('aria-label', source ? '写真スタンプ' + (i + 1) + 'を押す' : '写真' + (i + 1) + 'を追加する');
+          if (source) {
+            const img = document.createElement('img');
+            img.src = source;
+            img.alt = '';
+            img.className = 'stamp-image';
+            button.appendChild(img);
+            button.onclick = () => applyStamp(source);
           } else {
-            const plusSpan = document.createElement('span');
-            plusSpan.className = 'text-gray-400 text-lg';
-            plusSpan.textContent = '+';
-            stockedStampDiv.appendChild(plusSpan);
-
-            stockedStampDiv.classList.add('bg-gray-100');
-            stockedStampDiv.classList.remove('border-2', 'border-gray-300');
-
-            deleteBtn.classList.add('hidden');
-            deleteBtn.onclick = null;
-            stockedStampDiv.onclick = null;
+            button.textContent = '+';
+            button.classList.add('text-gray-500', 'text-xl');
+            button.onclick = () => chooseStampPhoto(i);
           }
+
+          slot.prepend(button);
+          slot.classList.toggle('bg-gray-100', !source);
+          slot.classList.toggle('border-2', Boolean(source));
+          slot.classList.toggle('border-gray-300', Boolean(source));
+          remove.classList.toggle('hidden', !source);
+          replace.classList.toggle('hidden', !source);
+          replace.onclick = () => chooseStampPhoto(i);
+          remove.onclick = () => {
+            state.stockedStamps[i] = null;
+            saveAppData();
+            updateStockedStampsInModal();
+          };
         }
       }
 
@@ -1727,55 +1748,57 @@ renderBackgroundSelector();
           button.addEventListener('click', () => applyStamp(button.dataset.characterStamp));
         });
 
-        document.getElementById('image-upload').addEventListener('change', (e) => {
-          const file = e.target.files[0];
+        document.getElementById('select-stamp-photo').addEventListener('click', () => {
           const state = getCurrentState();
-          if (!file || !state) {
-            e.target.value = '';
+          if (!state) return;
+          const index = [0, 1, 2].find(index => !state.stockedStamps[index]);
+          if (index === undefined) {
+            setStampPhotoStatus('入れ替えたい写真の ↻ を押してください。');
             return;
           }
+          chooseStampPhoto(index);
+        });
 
-          const reader = new FileReader();
-          reader.onload = (event) => {
+        document.getElementById('image-upload').addEventListener('change', async (event) => {
+          const input = event.currentTarget;
+          const file = input.files[0];
+          const selection = photoSelection;
+          photoSelection = null;
+          input.value = '';
+          if (!file || !selection) return;
+
+          const { state, index, stampingIndex } = selection;
+          const isCurrent = () => state === getCurrentState() && state.stampingIndex === stampingIndex &&
+            stampModal.classList.contains('is-visible') && !photoSelection;
+          const url = URL.createObjectURL(file);
+          try {
             const img = new Image();
-            img.onload = () => {
-              const maxSize = 300;
-              let width = img.width;
-              let height = img.height;
+            img.src = url;
+            await img.decode();
+            if (!isCurrent()) return;
 
-              if (width > height) {
-                if (width > maxSize) {
-                  height = Math.round(height * (maxSize / width));
-                  width = maxSize;
-                }
-              } else {
-                if (height > maxSize) {
-                  width = Math.round(width * (maxSize / height));
-                  height = maxSize;
-                }
-              }
-
-              const canvas = document.createElement('canvas');
-              canvas.width = width;
-              canvas.height = height;
-              const ctx = canvas.getContext('2d');
-              ctx.drawImage(img, 0, 0, width, height);
-
-              const imageUrl = canvas.toDataURL('image/jpeg', 0.8);
-
-              if (state.stockedStamps.length >= 3) {
-                state.stockedStamps.shift();
-              }
-              state.stockedStamps.push(imageUrl);
-
+            const ratio = Math.min(1, 300 / Math.max(img.naturalWidth, img.naturalHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio));
+            canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio));
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            const imageUrl = canvas.toDataURL('image/jpeg', 0.75);
+            const previous = state.stockedStamps;
+            state.stockedStamps = [...previous];
+            state.stockedStamps[index] = imageUrl;
+            try {
               saveAppData();
-              applyStamp(imageUrl);
-            };
-            img.src = event.target.result;
-          };
-          reader.readAsDataURL(file);
-
-          e.target.value = '';
+            } catch (error) {
+              state.stockedStamps = previous;
+              throw error;
+            }
+            await applyStamp(imageUrl);
+          } catch (error) {
+            console.error('写真スタンプを登録できませんでした:', error);
+            if (isCurrent()) setStampPhotoStatus('写真を登録できませんでした。別の写真でお試しください。');
+          } finally {
+            URL.revokeObjectURL(url);
+          }
         });
 
         document.getElementById('close-celebration').addEventListener('click', () => {
